@@ -2,6 +2,9 @@ import configparser
 import os
 import flet as ft
 
+from Lingua import LINGUE, imposta_lingua, lingua_corrente, salva_lingua, t
+from Tema import mostra_snack, sezione, titolo_pagina
+
 
 def _percorsi_config():
     base_dir = os.getenv("FLET_APP_STORAGE_DATA", os.path.dirname(os.path.abspath(__file__)))
@@ -47,12 +50,9 @@ def leggi_tema() -> str:
     return cfg.get("Theme", "Theme", fallback="LIGHT")
 
 
-ACCENT = ft.Colors.LIGHT_BLUE_200
-
-
-def schermata_impostazioni(page: ft.Page):
+def schermata_impostazioni(page: ft.Page, on_cambio_lingua=None):
     page.title = "FridgeBuddy"
-    page.padding = 20
+    page.padding = 0
 
     api_conf_path, theme_conf_path = _assicura_file_default()
 
@@ -71,24 +71,51 @@ def schermata_impostazioni(page: ft.Page):
             with open(theme_conf_path, "w") as f:
                 cfg.write(f)
         except Exception as ex:
-            snack = ft.SnackBar(content=ft.Text(f"❌ Tema non salvato: {ex}"), bgcolor=ft.Colors.RED_700)
-            page.overlay.append(snack)
-            snack.open = True
+            mostra_snack(page, t("imp_tema_errore", e=ex), "errore")
 
         page.update()
 
+    def cambio_lingua(e):
+        codice = e.control.value
+        if not codice or codice == lingua_corrente():
+            return
+
+        try:
+            salva_lingua(codice)
+        except Exception as ex:
+            mostra_snack(page, t("imp_errore_salvataggio", e=ex), "errore")
+
+        imposta_lingua(codice)
+        if on_cambio_lingua:
+            on_cambio_lingua()  # ricarica barra e schermata nella nuova lingua
+        else:
+            page.update()
+
+    dd_lingua = ft.Dropdown(
+        value=lingua_corrente(),
+        expand=True,
+        border_radius=12,
+        bgcolor=ft.Colors.SURFACE_CONTAINER_LOWEST,
+        border_color=ft.Colors.OUTLINE_VARIANT,
+        focused_border_color=ft.Colors.PRIMARY,
+        options=[ft.DropdownOption(key=codice, text=nome) for codice, nome in LINGUE.items()],
+        on_select=cambio_lingua,
+    )
+
     tf_api = ft.TextField(
-        adaptive=True,
         expand=True,
         value=api_corrente,
         password=True,
         can_reveal_password=True,
-        label="Inserisci qui la tua chiave API",
-        label_style=ft.TextStyle(color=ft.Colors.LIGHT_BLUE_700),
+        label=t("imp_inserisci_api"),
+        bgcolor=ft.Colors.SURFACE_CONTAINER_LOWEST,
+        border_color=ft.Colors.OUTLINE_VARIANT,
+        focused_border_color=ft.Colors.PRIMARY,
+        border_radius=12,
     )
 
     def salva_API(e):
-        chiave = tf_api.value
+        chiave = (tf_api.value or "").strip()
 
         try:
             cfg = configparser.ConfigParser()
@@ -98,33 +125,11 @@ def schermata_impostazioni(page: ft.Page):
             with open(api_conf_path, "w") as f:
                 cfg.write(f)
 
-            snack = ft.SnackBar(content=ft.Text("✅ Chiave API salvata"), bgcolor=ft.Colors.GREEN_700)
+            mostra_snack(page, t("imp_api_salvata"), "ok")
         except Exception as ex:
-            snack = ft.SnackBar(content=ft.Text(f"❌ Errore salvataggio: {ex}"), bgcolor=ft.Colors.RED_700)
+            mostra_snack(page, t("imp_errore_salvataggio", e=ex), "errore")
 
-        page.overlay.append(snack)
-        snack.open = True
-        page.update()
-
-    testo = ft.Text(
-        """
-Accedi a Google AI Studio
-Vai sul sito di Google AI Studio ed effettua l'accesso con il tuo account Google.
-
-Apri la sezione Chiavi API
-Nel menu laterale a sinistra, clicca sulla voce Chiavi API.
-
-Crea la chiave
-Clicca sul pulsante Create chiave API. Scegli se associarla a un progetto esistente o a un nuovo progetto predefinito.
-
-Copia e salva
-Copia la stringa generata e salvala dentro FridgeBuddy.
-
-Sicurezza
-Tratta la chiave API come una password. Non condividerla pubblicamente.
-La tua chiave API viene salvata solamente in locale sul tuo dispositivo.
-        """
-    )
+    testo = ft.Text(t("imp_guida_api"))
 
     def chiudi_dialog(e):
         info.open = False
@@ -132,12 +137,13 @@ La tua chiave API viene salvata solamente in locale sul tuo dispositivo.
 
     info = ft.AlertDialog(
         title=ft.Row(controls=[
-            ft.Icon(ft.Icons.INFO_OUTLINE_ROUNDED, color=ft.Colors.LIGHT_BLUE_700),
-            ft.Text("Come creare la tua API", weight=ft.FontWeight.BOLD),
+            ft.Icon(ft.Icons.INFO_OUTLINE_ROUNDED, color=ft.Colors.PRIMARY),
+            ft.Text(t("imp_come_api"), weight=ft.FontWeight.BOLD),
         ]),
-        content=testo,
-        actions=[ft.TextButton("Chiudi", on_click=chiudi_dialog)],
+        content=ft.Container(content=ft.Column(controls=[testo], scroll=ft.ScrollMode.AUTO), width=420),
+        actions=[ft.TextButton(t("comune_chiudi"), on_click=chiudi_dialog)],
         actions_alignment=ft.MainAxisAlignment.END,
+        shape=ft.RoundedRectangleBorder(radius=22),
     )
     page.overlay.append(info)
 
@@ -145,72 +151,53 @@ La tua chiave API viene salvata solamente in locale sul tuo dispositivo.
         info.open = True
         page.update()
 
-    def sezione(titolo: str, contenuto: ft.Control):
-        return ft.Container(
-            margin=ft.Margin.only(bottom=15),
-            padding=16,
-            bgcolor=ACCENT,
-            border_radius=16,
-            content=ft.Column(
-                spacing=12,
-                controls=[
-                    ft.Text(titolo, theme_style=ft.TextThemeStyle.TITLE_MEDIUM, weight=ft.FontWeight.BOLD),
-                    contenuto,
-                ],
-            ),
-        )
-
-    header = ft.Container(
-        padding=ft.Padding.only(bottom=10),
-        content=ft.Row(
-            alignment=ft.MainAxisAlignment.CENTER,
-            vertical_alignment=ft.CrossAxisAlignment.CENTER,
-            spacing=8,
-            controls=[
-                ft.Icon(ft.Icons.SETTINGS_OUTLINED, size=24, color=ft.Colors.LIGHT_BLUE_700),
-                ft.Text("Impostazioni", theme_style=ft.TextThemeStyle.TITLE_LARGE, weight=ft.FontWeight.BOLD, size=24, text_align=ft.TextAlign.CENTER),
-            ],
-        ),
-    )
-
     return ft.SafeArea(
         expand=True,
         content=ft.Column(
             scroll=ft.ScrollMode.AUTO,
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
             controls=[
-                header,
+                titolo_pagina(ft.Icons.SETTINGS_ROUNDED, t("imp_titolo")),
 
                 sezione(
-                    "Tema",
+                    t("imp_tema"),
                     ft.Row(
                         alignment=ft.MainAxisAlignment.CENTER,
                         controls=[
                             ft.CupertinoSlidingSegmentedButton(
                                 selected_index=indice_iniziale,
-                                thumb_color=ft.Colors.WHITE,
+                                thumb_color=ft.Colors.PRIMARY_CONTAINER,
+                                bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST,
                                 on_change=cambio_tema,
-                                controls=[ft.Text("Light"), ft.Text("Dark")],
+                                controls=[ft.Text(t("imp_chiaro")), ft.Text(t("imp_scuro"))],
                             ),
                         ],
                     ),
+                    ft.Icons.PALETTE_OUTLINED,
                 ),
 
                 sezione(
-                    "Chiave API",
+                    t("imp_lingua"),
+                    ft.Row(controls=[dd_lingua]),
+                    ft.Icons.LANGUAGE_ROUNDED,
+                ),
+
+                sezione(
+                    t("imp_chiave_api"),
                     ft.Row(
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
                         controls=[
-                            ft.IconButton(ft.Icons.INFO_OUTLINE_ROUNDED, on_click=apri),
+                            ft.IconButton(ft.Icons.INFO_OUTLINE_ROUNDED, icon_color=ft.Colors.PRIMARY, on_click=apri),
                             tf_api,
                             ft.IconButton(
                                 icon=ft.Icons.SAVE_ROUNDED,
-                                icon_color=ft.Colors.LIGHT_BLUE_700,
-                                tooltip="Salva",
+                                icon_color=ft.Colors.PRIMARY,
+                                tooltip=t("comune_salva"),
                                 on_click=salva_API,
                             ),
                         ],
                     ),
+                    ft.Icons.KEY_ROUNDED,
                 ),
             ],
         ),

@@ -5,7 +5,7 @@ description = "FridgeBuddy - gestisci la tua dispensa con l'IA"
 requires-python = ">=3.12"
 dependencies = [
     "flet==0.86.5",
-    "flet-camera",
+    "flet-camera==0.86.5",
     "google-genai",
     "pydantic",
     "pillow",
@@ -29,7 +29,7 @@ build_number = 1
 module = "Home"
 
 [tool.flet.android]
-adaptive_icon_background = "#039BE5"
+adaptive_icon_background = "#EF6C00"
 
 [tool.flet.android.permission]
 "android.permission.CAMERA" = true

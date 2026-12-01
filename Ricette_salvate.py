@@ -1,7 +1,15 @@
 import flet as ft
-from Database import ottieni_ricette, elimina_ricetta, db_ricette, aggiorna_qta, ottieni_prodotti
 
-ACCENT = ft.Colors.LIGHT_BLUE_200
+from Lingua import t
+from Database import (
+    db_ricette,
+    elimina_ricetta,
+    ottieni_prodotti,
+    ottieni_ricette,
+    ricetta_realizzabile,
+    scarica_report,
+)
+from Tema import card, pannello, titolo_pagina
 
 
 def ricette_salvate(page: ft.Page):
@@ -13,31 +21,17 @@ def ricette_salvate(page: ft.Page):
     report_scarico_corrente = []
 
     def scarica(e):
-        prodotti_attuali = ottieni_prodotti()
-
-        for elemento in report_scarico_corrente:
-            nome_elem = elemento.get("nome")
-            qta_usata = elemento.get("qta_usata", 0)
-
-            prod_trovato = next(
-                (p for p in prodotti_attuali if p["nome"].lower().strip() == (nome_elem or "").lower().strip()),
-                None,
-            )
-
-            if prod_trovato:
-                nuova_qta = prod_trovato["qta"] - qta_usata
-                if isinstance(prod_trovato["qta"], int):
-                    nuova_qta = int(round(nuova_qta))
-                aggiorna_qta(id_prodotto=prod_trovato["id"], nuova_qta=max(0, nuova_qta))
+        scarica_report(report_scarico_corrente)
 
         bottone_scarica.disabled = True
         page.update()
         ricarica_lista()
 
-    bottone_scarica = ft.TextButton(
-        "Conferma e togli dalla dispensa", icon=ft.Icons.CHECK,
-        #bgcolor=ft.Colors.LIGHT_BLUE_600, color=ft.Colors.WHITE,
-        on_click=scarica, visible=False,
+    bottone_scarica = ft.FilledButton(
+        content=ft.Text(t("ric_togli")),
+        icon=ft.Icons.CHECK,
+        on_click=scarica,
+        visible=False,
     )
 
     def chiudi_dialog(e):
@@ -46,59 +40,48 @@ def ricette_salvate(page: ft.Page):
 
     dialog = ft.AlertDialog(
         title=ft.Row(controls=[
-            ft.Icon(ft.Icons.RESTAURANT_MENU, color=ft.Colors.LIGHT_BLUE_700),
-            ft.Text("Dettaglio ricetta", weight=ft.FontWeight.BOLD),
+            ft.Icon(ft.Icons.RESTAURANT_MENU, color=ft.Colors.PRIMARY),
+            ft.Text(t("rs_dettaglio"), weight=ft.FontWeight.BOLD),
         ]),
         content=ft.Container(
             content=ft.Column(
-                controls=[contenitore_ricetta, ft.Text("L'IA può commettere errori", weight=ft.FontWeight.W_200)],
+                controls=[
+                    contenitore_ricetta,
+                    ft.Text(t("comune_ia_errori"), size=12, color=ft.Colors.ON_SURFACE_VARIANT),
+                ],
                 scroll=ft.ScrollMode.AUTO,
             ),
             width=450, height=350,
         ),
-        actions=[bottone_scarica, ft.TextButton("Chiudi", on_click=chiudi_dialog)],
+        actions=[bottone_scarica, ft.TextButton(t("comune_chiudi"), on_click=chiudi_dialog)],
         actions_alignment=ft.MainAxisAlignment.END,
+        shape=ft.RoundedRectangleBorder(radius=22),
     )
 
-    def controlla_disponibilita(report_scarico: list, prodotti_dispensa: list) -> bool:
-        if not report_scarico:
-            return True
-
-        for ing in report_scarico:
-            nome_ing = ing.get("nome")
-            qta_necessaria = ing.get("qta_usata", 0)
-
-            if not nome_ing:
-                continue
-
-            prodotto = next(
-                (p for p in prodotti_dispensa if p["nome"].lower().strip() == nome_ing.lower().strip()),
-                None,
-            )
-
-            if not prodotto or prodotto["qta"] < qta_necessaria:
-                return False
-
-        return True
+    def stato_vuoto():
+        return ft.Container(
+            padding=30,
+            alignment=ft.Alignment.CENTER,
+            content=ft.Column(
+                alignment=ft.MainAxisAlignment.CENTER,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                spacing=10,
+                controls=[
+                    ft.Icon(ft.Icons.MENU_BOOK_OUTLINED, size=50, color=ft.Colors.PRIMARY),
+                    ft.Text(
+                        t("rs_vuote"),
+                        size=16,
+                        weight=ft.FontWeight.W_600,
+                        color=ft.Colors.ON_PRIMARY_CONTAINER,
+                        text_align=ft.TextAlign.CENTER,
+                    ),
+                ],
+            ),
+        )
 
     def ricarica_lista():
         ricette_agg = ottieni_ricette()
-        prodotti_dispensa = ottieni_prodotti()
-
-        colonna_ricette.controls = (
-            [crea_card(r, prodotti_dispensa) for r in ricette_agg]
-            if ricette_agg
-            else [
-                ft.Container(
-                    expand=True, alignment=ft.Alignment.CENTER,
-                    content=ft.Text(
-                        "Non hai ancora salvato nessuna ricetta",
-                        theme_style=ft.TextThemeStyle.TITLE_MEDIUM,
-                        text_align=ft.TextAlign.CENTER,
-                    ),
-                )
-            ]
-        )
+        colonna_ricette.controls = [crea_card(r) for r in ricette_agg] if ricette_agg else [stato_vuoto()]
         page.update()
 
     def elimina(e, id_ricetta):
@@ -110,13 +93,12 @@ def ricette_salvate(page: ft.Page):
         contenitore_ricetta.value = testo_ricetta
         report_scarico_corrente = report_scarico or []
 
-        prodotti_dispensa = ottieni_prodotti()
-        disponibile = controlla_disponibilita(report_scarico_corrente, prodotti_dispensa)
+        disponibile = ricetta_realizzabile(report_scarico_corrente)
 
         bottone_scarica.visible = bool(report_scarico_corrente)
         bottone_scarica.disabled = not disponibile
-        bottone_scarica.text = (
-            "Conferma e togli dalla dispensa" if disponibile else "Prodotti insufficienti in dispensa"
+        bottone_scarica.content = ft.Text(
+            t("ric_togli") if disponibile else t("rs_insufficienti")
         )
 
         if dialog not in page.overlay:
@@ -125,76 +107,65 @@ def ricette_salvate(page: ft.Page):
         dialog.open = True
         page.update()
 
-    def crea_card(ricetta, prodotti_dispensa):
+    def crea_card(ricetta):
         id_ricetta = ricetta["id"]
-        report_scarico = ricetta.get("report_scarico", [])
+        is_disponibile = ricetta_realizzabile(ricetta.get("report_scarico", []))
 
-        is_disponibile = controlla_disponibilita(report_scarico, prodotti_dispensa)
-        colore_sfondo = ft.Colors.WHITE if is_disponibile else ft.Colors.GREY_300
+        icona_stato = ft.Icon(
+            ft.Icons.CHECK_CIRCLE_OUTLINE if is_disponibile else ft.Icons.SHOPPING_BASKET_OUTLINED,
+            size=16,
+            color=ft.Colors.PRIMARY if is_disponibile else ft.Colors.ON_SURFACE_VARIANT,
+        )
+        testo_stato = ft.Text(
+            t("rs_disponibili") if is_disponibile else t("rs_mancano"),
+            size=12,
+            color=ft.Colors.ON_SURFACE_VARIANT,
+        )
 
-        return ft.Card(
-            elevation=1,
-            bgcolor=colore_sfondo,
-            shape=ft.RoundedRectangleBorder(radius=14),
-            content=ft.Container(
-                padding=ft.Padding.symmetric(vertical=12, horizontal=14),
-                content=ft.Row(
-                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                    controls=[
-                        ft.IconButton(
-                            icon=ft.Icons.MENU_BOOK_ROUNDED,
-                            icon_color=ft.Colors.LIGHT_BLUE_700,
-                            style=ft.ButtonStyle(bgcolor=ft.Colors.LIGHT_BLUE_100, shape=ft.RoundedRectangleBorder(radius=10)),
-                            tooltip="Leggi ricetta",
-                            on_click=lambda e, r=ricetta: apri_ricetta(e, r["testo_ricetta"], r.get("report_scarico")),
+        return card(
+            ft.Row(
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    ft.IconButton(
+                        icon=ft.Icons.MENU_BOOK_ROUNDED,
+                        icon_color=ft.Colors.PRIMARY,
+                        style=ft.ButtonStyle(
+                            bgcolor=ft.Colors.PRIMARY_CONTAINER,
+                            shape=ft.RoundedRectangleBorder(radius=10),
                         ),
-                        ft.Text(ricetta["titolo"], expand=True, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER),
-                        ft.IconButton(
-                            icon=ft.Icons.DELETE_OUTLINED,
-                            icon_color=ft.Colors.RED_700,
-                            style=ft.ButtonStyle(bgcolor=ft.Colors.RED_200, shape=ft.RoundedRectangleBorder(radius=10)),
-                            tooltip="Elimina ricetta",
-                            on_click=lambda e: elimina(e, id_ricetta),
+                        tooltip=t("rs_leggi"),
+                        on_click=lambda e, r=ricetta: apri_ricetta(e, r["testo_ricetta"], r.get("report_scarico")),
+                    ),
+                    ft.Column(
+                        expand=True,
+                        spacing=3,
+                        controls=[
+                            ft.Text(ricetta["titolo"], weight=ft.FontWeight.BOLD, size=15),
+                            ft.Row(spacing=4, controls=[icona_stato, testo_stato]),
+                        ],
+                    ),
+                    ft.IconButton(
+                        icon=ft.Icons.DELETE_OUTLINE_ROUNDED,
+                        icon_color=ft.Colors.ERROR,
+                        style=ft.ButtonStyle(
+                            bgcolor=ft.Colors.ERROR_CONTAINER,
+                            shape=ft.RoundedRectangleBorder(radius=10),
                         ),
-                    ],
-                ),
+                        tooltip=t("rs_elimina"),
+                        on_click=lambda e: elimina(e, id_ricetta),
+                    ),
+                ],
             ),
+            sfondo=ft.Colors.SURFACE_CONTAINER_LOWEST if is_disponibile else ft.Colors.SURFACE_CONTAINER_HIGHEST,
         )
 
     ricette_iniziali = ottieni_ricette()
-    prodotti_iniziali = ottieni_prodotti()
 
     colonna_ricette = ft.Column(
         horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         scroll=ft.ScrollMode.AUTO,
         spacing=8,
-        controls=[crea_card(r, prodotti_iniziali) for r in ricette_iniziali]
-        if ricette_iniziali
-        else [
-            ft.Container(
-                expand=True, alignment=ft.Alignment.CENTER,
-                content=ft.Text(
-                    "Non hai ancora salvato nessuna ricetta",
-                    theme_style=ft.TextThemeStyle.TITLE_MEDIUM,
-                    text_align=ft.TextAlign.CENTER,
-                ),
-            )
-        ],
-    )
-
-    ricarica_lista()
-
-    header = ft.Container(
-        padding=ft.Padding.only(top=15, bottom=5),
-        content=ft.Row(
-            alignment=ft.MainAxisAlignment.CENTER,
-            vertical_alignment=ft.CrossAxisAlignment.CENTER,
-            spacing=8,
-            controls=[
-                ft.Icon(ft.Icons.MENU_BOOK_OUTLINED, size=24, color=ft.Colors.LIGHT_BLUE_700),
-                ft.Text("Le tue ricette salvate", theme_style=ft.TextThemeStyle.TITLE_LARGE, weight=ft.FontWeight.BOLD, size=24, text_align=ft.TextAlign.CENTER),
-            ],
-        ),
+        controls=[crea_card(r) for r in ricette_iniziali] if ricette_iniziali else [stato_vuoto()],
     )
 
     return ft.SafeArea(
@@ -204,12 +175,8 @@ def ricette_salvate(page: ft.Page):
             spacing=0,
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
             controls=[
-                header,
-                ft.Container(
-                    expand=True, margin=10, padding=10,
-                    bgcolor=ACCENT, border_radius=16,
-                    content=colonna_ricette,
-                ),
+                titolo_pagina(ft.Icons.MENU_BOOK_ROUNDED, t("rs_titolo")),
+                pannello(colonna_ricette, expand=True),
             ],
         ),
     )

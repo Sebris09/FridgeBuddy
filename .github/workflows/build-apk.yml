@@ -1,0 +1,38 @@
+name: Build APK
+
+# Si avvia a mano: scheda Actions > "Build APK" > Run workflow
+on:
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Scarica il codice
+        uses: actions/checkout@v4
+
+      - name: Installa Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installa Java (richiesto da Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Installa Flet
+        run: pip install "flet==0.86.5" "flet-cli==0.86.5"
+
+      - name: Compila l'APK
+        run: flet build apk --verbose
+
+      - name: Carica l'APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FridgeBuddy-apk
+          path: build/apk/*.apk
+          if-no-files-found: error

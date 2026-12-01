@@ -3,3 +3,5 @@ build/*
 Api.conf
 Theme.conf
 dispensa.db
+
+Lang.conf
