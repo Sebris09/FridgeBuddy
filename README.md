@@ -24,10 +24,9 @@
 
 ## Download
 
-Per il download su Android, [clicca qui](https://github.com/Sebris09/FridgeBuddy/releases/download/V-1.0/fridgebuddy.apk).
+Per il download su Android, [clicca qui](https://github.com/Sebris09/FridgeBuddy/releases/download/V-2.1/fridgebuddy.apk).
 
-<img width="185" height="185" alt="tinywow_qr_code_92562254" src="https://github.com/user-attachments/assets/150235d2-9550-4554-9f93-4c7b095267d4" />
-
+<img width="185" height="185" alt="tinywow_qr_code_92872399" src="https://github.com/user-attachments/assets/7b2c0063-c3ec-4c3f-b60d-4b5b608effd8" />
 
 
 
@@ -80,9 +79,10 @@ Realizzato con usando [Flet](https://flet.dev/) e Google Gen AI.
 
 ## Download
 
-For the Android download, [click here](https://github.com/Sebris09/FridgeBuddy/releases/download/V-1.0/fridgebuddy.apk).
+For the Android download, [click here](https://github.com/Sebris09/FridgeBuddy/releases/download/V-2.1/fridgebuddy.apk).
 
-<img width="185" height="185" alt="tinywow_qr_code_92562254" src="https://github.com/user-attachments/assets/7400b779-0971-4909-8ce2-a4765a98d849" />
+<img width="185" height="185" alt="tinywow_qr_code_92872399" src="https://github.com/user-attachments/assets/005fa3c3-9e83-4d55-982a-1fa71d517cbc" />
+
 
 
 ## Project structure
